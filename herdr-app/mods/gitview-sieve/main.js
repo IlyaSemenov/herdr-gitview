@@ -1,16 +1,16 @@
 import { div, View } from "gpui-kit";
 import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
-import { checking, props, focused, theme } from "herdr";
+import { checking, props, focused, theme, nextCommand } from "herdr";
 import { gv, message, onArgs } from "./engine.js";
 import { FileList } from "./filelist.js";
 import { Scroller } from "./scroller.js";
-import { SIDES, filesIn, patchRows, previewArgs, restoreRow } from "./selection.js";
+import { SIDES, colorTint, filesIn, patchRows, previewArgs, restoreRow } from "./selection.js";
 
-const ROW = 27;
-const DIFF = 22;
-const repoArgs = (where) => ["--repo", where.root, "--root", ...onArgs(where.on)];
+const ROW = 23;
+const DIFF = 20;
+const repoArgs = (where) => ["--repo", where.root || where.cwd, ...(where.root ? ["--root"] : []), ...onArgs(where.on)];
 const rowPath = (row) => row.kind === "dir" ? row.path : row.file.path;
-const button = (t, text, click) => div().px(8).py(3).rounded(4).bg(t.raised).cursor_pointer()
+const button = (t, text, click) => div().px(8).py(2).rounded(4).text_size(11).bg(t.raised).cursor_pointer()
   .hover((s) => s.bg(t.selected)).on_click((_e, cx) => click(cx)).child(text);
 const label = (t, text) => div().text_color(t.muted).child(text);
 
@@ -29,7 +29,14 @@ export default class Sieve extends View {
     this.commitInput.on("focus", () => { this.inMessage = true; });
     this.commitInput.on("blur", () => { this.inMessage = false; });
     this.commitInput.on("change", (_e, cx) => cx.notify());
-    if (checking() || !this.where.root) return;
+    if (checking()) return;
+    cx.spawn(async () => {
+      for (;;) {
+        const command = await nextCommand();
+        if (command === "focus" && !this.inMessage) this.handle.focus();
+      }
+    });
+    if (!this.where.cwd && !this.where.root) return;
     this.refresh(cx);
     cx.timer.every(5000, (cx) => {
       if (focused()?.tab === this.tab && !this.busy) this.refresh(cx, true);
@@ -43,6 +50,10 @@ export default class Sieve extends View {
       try {
         const stat = await gv(["status", ...repoArgs(this.where)]);
         this.status = stat;
+        this.statusError = null;
+        // Resolve nested terminal cwd once; all subsequent writes use the
+        // exact same root, never a new focused pane.
+        this.where = { ...this.where, root: stat.root };
         for (const side of SIDES) {
           const list = this.lists[side];
           const selected = list.row()?.key;
@@ -54,7 +65,7 @@ export default class Sieve extends View {
         this.readDiff(cx, quiet);
       } catch (e) {
         this.status = null;
-        this.message = message(e);
+        this.statusError = message(e);
       } finally {
         this.loading = false;
         cx.notify();
@@ -81,7 +92,7 @@ export default class Sieve extends View {
         if (ticket !== this.ticket) return;
         this.preview = { ...p, key: row.key, side, path: rowPath(row) };
         this.diffRows = patchRows(p);
-        this.diffScroll.setContent(Math.min(18000, this.diffRows.reduce((n, r) => Math.max(n, r.text.length), 0) * 8 + 180));
+        this.diffScroll.setContent(this.diffRows.reduce((n, r) => Math.max(n, r.text.length), 0) * 8 + 85);
         this.diffError = null;
       } catch (e) {
         if (ticket !== this.ticket) return;
@@ -164,24 +175,37 @@ export default class Sieve extends View {
     const list = this.lists[side];
     const selected = list.row()?.key;
     const scroll = this.scrollers[side];
+    const active = side === this.side;
+    const action = side === "changes" ? "Stage" : "Unstage";
     scroll.measure(list.rows.map(() => ROW));
-    return v_flex().flex_1().min_h(0)
-      .child(h_flex().w_full().h(30).px(8).gap(8).items_center().bg(t.chrome)
-        .child(this.side === side ? "●" : "○").child(side === "changes" ? "Unstaged" : "Staged")
-        .child(label(t, String(list.files())))
+    return v_flex().flex_1().min_h(0).overflow_hidden()
+      .child(h_flex().w_full().h(34).flex_shrink_0().px(10).gap(7).bg(t.chrome)
+        .border_b_1().border_color(t.border)
+        .child(div().text_size(12).font_weight(600).child(side === "changes" ? "Unstaged" : "Staged"))
+        .child(label(t, String(list.files())).text_size(11))
         .child(div().flex_1())
-        .when(Boolean(selected) && this.side === side, (el) => el.child(button(t, side === "changes" ? "Stage" : "Unstage", (cx) => this.whole(cx)))))
-      .child(scroll.view(t, (i) => {
+        .child(selected && active ? button(t, action, (cx) => {
+          this.handle.focus();
+          this.whole(cx);
+        }) : label(t, action).text_size(11).px(8)))
+      .child(list.rows.length ? scroll.view(t, (i) => {
         const row = list.rows[i];
-        return h_flex().id(row.key).h(ROW).w_full().gap(6).pr(4).pl(8 + row.depth * 14).items_center().cursor_pointer()
-          .when(selected === row.key, (el) => el.bg(this.side === side ? t.selected : t.hover))
-          .hover((el) => el.bg(t.hover))
+        const dir = row.kind === "dir";
+        const letter = dir ? "" : row.file.letter || "?";
+        const icon = dir ? null : div().w(16).h(15).rounded(3).text_size(10).font_weight(700)
+          .flex().items_center().justify_center()
+          .text_color(letter === "D" ? t.ansi1 : /^[AU?+]$/.test(letter) ? t.ansi2 : t.ansi3).child(letter === "U" ? "+" : letter);
+        return h_flex().id(row.key).h(ROW).w_full().gap(5).pr(7).pl(8 + row.depth * 13).cursor_pointer()
+          .when(selected === row.key && active, (el) => el.bg(t.selected))
+          .hover((el) => el.bg(selected === row.key && active ? t.selected : t.hover))
           .on_click((_e, cx) => { this.handle.focus(); this.pick(side, row, cx); })
-          .child(row.kind === "dir" ? button(t, row.collapsed ? "▸" : "▾", (cx) => {
-            list.toggleFold(row); cx.stop_propagation(); cx.notify();
-          }) : label(t, row.file.letter))
-          .child(div().flex_1().min_w(0).truncate().child(row.kind === "dir" ? row.name : row.file.path.split("/").at(-1)));
-      }));
+          .child(dir ? div().w(16).text_color(t.muted).child(row.collapsed ? "▸" : "▾").on_click((_e, cx) => {
+            this.handle.focus();
+            list.toggleFold(row); this.pick(side, row, cx); cx.stop_propagation();
+          }) : icon)
+          .child(div().flex_1().min_w(0).truncate().text_size(12).child(dir ? row.name : row.file.path.split("/").at(-1)));
+      }) : label(t, this.loading ? "Loading…" : side === "changes" ? "No unstaged changes" : "No staged changes")
+        .text_size(11).px(10).py(9));
   }
 
   render(cx) {
@@ -191,36 +215,53 @@ export default class Sieve extends View {
     const view = this.preview;
     this.diffScroll.measure(this.diffRows.map(() => DIFF));
     const conflict = filesIn(this.status, "conflicts").length;
-    const commitReady = Boolean(filesIn(this.status, "staged").length && !conflict && !this.busy && !this.loading);
+    const staged = filesIn(this.status, "staged").length;
+    const commitReady = Boolean(staged && !conflict && !this.busy && !this.loading && this.commitInput.value().trim());
+    const path = this.where.root || this.where.cwd;
+    const title = [path?.split("/").at(-1), this.status?.branch, this.where.on].filter(Boolean).join("  /  ");
+    const footer = conflict ? "Unmerged files: resolve conflicts in the terminal first"
+      : this.statusError || this.message || (this.busy ? "Updating index…" : "");
+    const num = (n) => div().w(38).flex_shrink_0().pr(7).text_right().text_size(10).text_color(t.muted).child(n == null ? "" : String(n));
     return v_flex().id("git-sieve").size_full().min_h(0).bg(t.background).text_color(t.foreground)
       .track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
-      .on_mouse_down("left", (_e, cx) => { if (!this.inMessage) this.handle.focus(); cx.notify(); })
-      .child(h_flex().gap(10).px(10).h(37).items_center().bg(t.chrome)
-        .child("Git Sieve").child(label(t, [this.where.on, this.where.root, this.status?.branch].filter(Boolean).join(" · "))))
-      .child(h_flex().flex_1().min_h(0)
-        .child(v_flex().w(300).min_h(0).gap(1).child(this.tree(t, "changes")).child(this.tree(t, "staged")))
-        .child(v_flex().flex_1().min_w(0).min_h(0).pl(2)
-          .child(div().h(30).px(8).truncate().child(this.diffError ?? (row ? rowPath(row) : "Select a change")))
-          .when(Boolean(view?.omitted), (el) => el.child(label(t, "Some new files are omitted in this folder preview; review them individually.")))
-          .child(this.diffScroll.view(t, (i) => {
+      .child(h_flex().px(10).h(31).flex_shrink_0().gap(8).bg(t.chrome).border_b_1().border_color(t.border)
+        .child(div().flex_1().truncate().text_size(12).font_weight(600).child(title || "Git Sieve"))
+        .child(label(t, "↑↓  Select  ·  Tab  Switch  ·  S  Stage").text_size(11)))
+      // h_flex centers its children vertically by default. Explicitly
+      // stretch BOTH columns so the three flex scroll regions have height.
+      .child(h_flex().items_stretch().flex_1().min_h(0)
+        .child(v_flex().w(288).flex_shrink_0().min_h(0).border_r_1().border_color(t.border)
+          .child(this.tree(t, "changes"))
+          .child(div().h(1).flex_shrink_0().bg(t.border))
+          .child(this.tree(t, "staged")))
+        .child(v_flex().flex_1().min_w(0).min_h(0)
+          .child(h_flex().h(34).flex_shrink_0().px(10).bg(t.chrome).border_b_1().border_color(t.border)
+            .child(div().flex_1().truncate().text_size(12).font_weight(600).child(row ? rowPath(row) : "Diff")))
+          .when(Boolean(view?.omitted), (el) => el.child(label(t, "Some new files are omitted. Review them individually.").text_size(11).px(10).py(5)))
+          .child(this.diffRows.length ? this.diffScroll.view(t, (i) => {
             const line = this.diffRows[i];
-            const syntax = line.text.startsWith("+") && !line.text.startsWith("+++") ? t.ansi2
-              : line.text.startsWith("-") && !line.text.startsWith("---") ? t.ansi1 : t.foreground;
-            return h_flex().id("patch-" + i).h(DIFF).px(8).gap(8).items_center()
-              .when(line.hunk != null, (el) => el.child(button(t, this.side === "staged" ? "Unstage hunk" : "Stage hunk", (cx) => this.hunk(line.hunk, cx))))
-              .child(div().text_color(syntax).text_size(12).font_family("monospace").child(line.text));
-          }))))
-      .child(h_flex().h(34).px(8).gap(8).items_center().bg(t.chrome)
-        .child(label(t, "j/k navigate · Tab switch tree · s stage/unstage · r refresh"))
-        .child(label(t, conflict ? "Unmerged files: resolve in the terminal before staging" : this.message || (this.busy ? "Updating index…" : ""))))
-      .child(h_flex().min_h(40).px(8).gap(8).items_center()
-        .child(div().flex_1().child(Textarea.new(this.commitInput)))
-        .when(commitReady, (el) => el.child(button(t, "Commit staged only", (cx) => {
-          const text = this.commitInput.value().trim();
-          if (text) this.write(["sieve-commit", "--", text], cx, (r) => {
-            this.message = r.summary ?? "Committed staged changes";
-            this.commitInput.set_value("");
-          });
-        }))));
+            const accent = line.kind === "add" ? t.ansi2 : line.kind === "remove" ? t.ansi1 : null;
+            return h_flex().id("patch-" + i).h(DIFF).w_full().overflow_hidden()
+              .when(Boolean(accent), (el) => el.bg(colorTint(t.background, accent, 0.15)))
+              .when(line.kind === "hunk" || line.kind === "meta", (el) => el.bg(t.chrome))
+              .child(num(line.old)).child(num(line.new))
+              .child(div().w(1).h_full().flex_shrink_0().bg(t.border))
+              .child(div().ml(7).flex_1().min_w(0).h_full().relative().overflow_hidden()
+                .child(div().absolute().left(line.kind === "hunk" ? 0 : -this.diffScroll.left).h_full()
+                  .flex().items_center().font_family("monospace").text_size(12).whitespace_nowrap()
+                  .text_color(line.kind === "hunk" || line.kind === "meta" ? t.muted : t.foreground).child(line.text)))
+              .when(line.hunk != null, (el) => el.child(div().pr(8).child(button(t, this.side === "staged" ? "Unstage hunk" : "Stage hunk", (cx) => this.hunk(line.hunk, cx)))));
+          }) : label(t, this.diffError ?? (row ? (this.preview ? "No textual diff" : "Loading diff…") : "Select a change to see its diff"))
+            .flex_1().px(10).py(8).text_size(12))
+          .when(Boolean(footer), (el) => el.child(label(t, footer).px(10).py(5).text_size(11)))
+          .child(h_flex().min_h(43).flex_shrink_0().px(10).gap(8).bg(t.chrome).border_t_1().border_color(t.border)
+            .child(div().flex_1().min_w(0).child(Textarea.new(this.commitInput)))
+            .child(commitReady ? button(t, "Commit staged only", (cx) => {
+              const text = this.commitInput.value().trim();
+              if (text) this.write(["sieve-commit", "--", text], cx, (r) => {
+                this.message = r.summary ?? "Committed staged changes";
+                this.commitInput.set_value("");
+              });
+            }) : label(t, "Commit staged only").text_size(11).px(8)))));
   }
 }

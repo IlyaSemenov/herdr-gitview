@@ -25,18 +25,46 @@ export function previewArgs(list, row, side) {
   return [...args, "--path", row.path, "--kind", "folder", "--", ...untracked.slice(0, 25)];
 }
 
+export function colorTint(base, accent, amount) {
+  const b = /^#([a-f\d]{6})/i.exec(base)?.[1];
+  const a = /^#([a-f\d]{6})/i.exec(accent)?.[1];
+  if (!b || !a) return base;
+  return "#" + [0, 2, 4].map((i) => {
+    const x = parseInt(b.slice(i, i + 2), 16);
+    const y = parseInt(a.slice(i, i + 2), 16);
+    return Math.round(x + (y - x) * amount).toString(16).padStart(2, "0");
+  }).join("");
+}
+
 export function patchRows(patch) {
   const out = [];
-  const append = (raw) => {
+  let old = null;
+  let next = null;
+  const append = (raw, action) => {
     const text = raw.endsWith("\n") ? raw.slice(0, -1) : raw;
-    if (text) for (const line of text.split("\n")) out.push({ text: line });
+    if (!text) return;
+    for (const line of text.split("\n")) {
+      const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+      if (h) {
+        [old, next] = h.slice(1).map(Number);
+        out.push({ text: line, kind: "hunk", hunk: action ?? null });
+        action = null;
+      } else if (old !== null && line.startsWith(" ")) {
+        out.push({ text: line.slice(1), kind: "context", old: old++, new: next++ });
+      } else if (old !== null && line.startsWith("+")) {
+        out.push({ text: line.slice(1), kind: "add", new: next++ });
+      } else if (old !== null && line.startsWith("-")) {
+        out.push({ text: line.slice(1), kind: "remove", old: old++ });
+      } else {
+        if (line.startsWith("diff --git ")) old = next = null;
+        out.push({ text: line, kind: "meta" });
+      }
+    }
   };
-  append(patch.header);
-  for (const [index, raw] of patch.hunks.entries()) {
-    const end = raw.indexOf("\n");
-    out.push({ text: end < 0 ? raw : raw.slice(0, end), hunk: patch.partial ? index : null });
-    if (end >= 0) append(raw.slice(end + 1));
-  }
+  // The selected filename is already in the toolbar. Leave the plumbing
+  // headers out for single-file text diffs, but keep file boundaries for folders.
+  if (!patch.partial) append(patch.header);
+  for (const [index, raw] of patch.hunks.entries()) append(raw, patch.partial ? index : null);
   for (const file of patch.extra ?? []) append(file);
   return out;
 }

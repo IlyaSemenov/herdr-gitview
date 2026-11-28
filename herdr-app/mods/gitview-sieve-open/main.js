@@ -1,24 +1,18 @@
 import { View, div } from "gpui-kit";
 import { checking, closeOverlay, props, run, notify } from "herdr";
-import { gv, message, onArgs } from "./engine.js";
 import { location } from "./layout.js";
+import { launchSieve } from "./launch.js";
 
 export default class OpenSieve extends View {
   init(_p, cx) {
     if (checking()) return;
     const where = location();
     const overlay = props()?.overlay;
-    cx.spawn(async () => {
-      try {
-        if (!where.cwd || !where.space) throw new Error("Focus a terminal in a Git worktree first");
-        const status = await gv(["status", "--repo", where.cwd, ...onArgs(where.on)]);
-        run("tab.new", { name: "Git Sieve", space: where.space, mod: "gitview-sieve",
-          props: { root: status.root, on: where.on } });
-      } catch (e) {
-        notify({ title: "Git Sieve", body: message(e), level: "error" });
-      } finally {
-        if (overlay) closeOverlay(overlay);
-      }
+    // A window copy is still being registered during init. Dispatch the
+    // actions only once the overlay is live so closing removes that copy.
+    cx.spawn(async (cx) => {
+      await cx.sleep(0);
+      launchSieve({ where, overlay, run, close: closeOverlay, notify });
     });
   }
   render() { return div(); }

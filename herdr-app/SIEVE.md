@@ -6,7 +6,7 @@ scrolling. Git's real index is the set that will be committed.
 
 ## Try it on a disposable worktree
 
-1. Have Herdr Desktop on the client, Git on the worktree's machine, and a
+1. Have Herdr Desktop 0.1.18 or newer on the client, Git on the worktree's machine, and a
    working `hc` connection for any remote space. Open Herdr.
 2. Check out this branch locally and run `./herdr-app/install.sh`. This builds
    the fork's Gitview binary using Cargo. It uses the upstream installer, which
@@ -17,7 +17,8 @@ scrolling. Git's real index is the set that will be committed.
    (`⌘⇧P` on macOS) and choose **Open Git Sieve**. The new tab is pinned
    to that worktree and machine. A remote Herdr space uses the real index
    on the VPS through the existing core connection; no extra service or
-   engine install on the VPS.
+   engine install on the VPS. From a local terminal with the app open, the
+   equivalent palette action is `herdr-app do mod.open --name gitview-sieve-open`.
 4. Use `j/k` or Up/Down to select, `Tab` to switch trees, and `s` to
    stage/unstage a file or folder. The cursor stays in its tree. Select a
    folder to view its combined diff. Use the **Stage hunk** / **Unstage hunk**
