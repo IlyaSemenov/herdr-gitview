@@ -185,9 +185,9 @@ export default class Sieve extends View {
       this.readDiff(cx);
     } else if (["j", "k", "down", "up"].includes(e.key)) {
       this.pick(this.side, list.step(e.key === "k" || e.key === "up" ? -1 : 1), cx);
-    } else if (row?.kind === "dir" && ["left", "right", "enter"].includes(e.key)) {
-      if (e.key === "enter" || row.collapsed === (e.key === "right")) list.toggleFold(row);
-    } else if (e.key === "s" || e.key === "space") this.whole(cx);
+    } else if (row?.kind === "dir" && ["left", "right"].includes(e.key)) {
+      if (row.collapsed === (e.key === "right")) list.toggleFold(row);
+    } else if (["enter", "s", "space"].includes(e.key)) this.whole(cx);
     else if (e.key === "r") this.refresh(cx);
     else return;
     cx.stop_propagation();
@@ -248,7 +248,7 @@ export default class Sieve extends View {
       .track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .child(h_flex().px(10).h(31).flex_shrink_0().gap(8).bg(t.chrome).border_b_1().border_color(t.border)
         .child(div().flex_1().truncate().text_size(12).font_weight(600).child(title || "Git Sieve"))
-        .child(label(t, "↑↓  Select  ·  Tab  Switch  ·  S  Stage").text_size(11)))
+        .child(label(t, "↑↓  Select  ·  ←→  Fold  ·  Tab  Switch  ·  ⏎  Stage").text_size(11)))
       // h_flex centers its children vertically by default. Explicitly
       // stretch BOTH columns so the three flex scroll regions have height.
       .child(h_flex().items_stretch().flex_1().min_h(0)

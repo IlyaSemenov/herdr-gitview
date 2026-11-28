@@ -20,8 +20,9 @@ scrolling. Git's real index is the set that will be committed.
    on the VPS through the existing core connection; no extra service or
    engine install on the VPS. From a local terminal with the app open, the
    equivalent palette action is `herdr-app do mod.open --name gitview-sieve-open`.
-4. Use `j/k` or Up/Down to select, `Tab` to switch trees, and `s` to
-   stage/unstage a file or folder. The cursor stays in its tree. Select a
+4. Use `j/k` or Up/Down to select, Left/Right to fold a folder, `Tab` to
+   switch trees, and `Enter` (or `s`, Space) to stage/unstage a file or
+   folder. The cursor stays in its tree. Select a
    folder to view its combined diff. Use the **Stage hunk** / **Unstage hunk**
    button on a textual diff header for partial staging. Type a commit message
    and click **Commit staged only**. There is no discard, push, or Commit all.
