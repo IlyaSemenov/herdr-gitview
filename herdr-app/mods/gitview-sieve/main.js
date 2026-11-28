@@ -30,6 +30,17 @@ export default class Sieve extends View {
     this.commitInput.on("blur", () => { this.inMessage = false; });
     this.commitInput.on("change", (_e, cx) => cx.notify());
     if (checking()) return;
+    // The launcher overlay creates this tab inside its own run("tab.new"),
+    // so host calls made synchronously here belong to the overlay and are
+    // cancelled when it closes, leaving their promises pending forever.
+    // Start them only after yielding.
+    cx.spawn(async (cx) => {
+      await cx.sleep(0);
+      this.start(cx);
+    });
+  }
+
+  start(cx) {
     cx.spawn(async () => {
       for (;;) {
         const command = await nextCommand();
