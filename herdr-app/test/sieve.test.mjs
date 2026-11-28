@@ -76,7 +76,7 @@ test("launcher selects the Sieve tab already showing this worktree", () => {
   const events = [];
   launchSieve({ where: { space: "space1", cwd: "/local/demo/src", on: null }, existing: "tab7", overlay: "mod-gitview-sieve-open",
     run: (name, props) => events.push([name, props]), close: (id) => events.push(["close", id]), notify: () => {} });
-  assert.deepEqual(events, [["tab.select", { id: "tab7" }], ["close", "mod-gitview-sieve-open"]]);
+  assert.deepEqual(events, [["tab.select", { id: "tab7" }], ["gitview-sieve.focus", undefined], ["close", "mod-gitview-sieve-open"]]);
 });
 
 test("a Sieve tab is found by its worktree, machine and space, the deepest root first", () => {

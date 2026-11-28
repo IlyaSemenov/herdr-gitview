@@ -3,6 +3,7 @@ import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { checking, props, focused, panes, theme, nextCommand } from "herdr";
 import { gv, message, onArgs } from "./engine.js";
 import { FileList } from "./filelist.js";
+import { takeKeyboard } from "./modkit.js";
 import { Scroller } from "./scroller.js";
 import { setSieveTab } from "./registry.js";
 import { SIDES, colorTint, filesIn, patchRows, previewArgs, restoreRow } from "./selection.js";
@@ -45,11 +46,16 @@ export default class Sieve extends View {
     // A new tab takes focus, so the focused tab is this copy's if it holds a Sieve pane.
     const tab = focused()?.tab;
     this.tab = panes().some((p) => p.tab === tab && p.mod === "gitview-sieve") ? tab : null;
-    if (this.tab) setSieveTab(this.tab, this.where);
-    cx.spawn(async () => {
+    if (this.tab) {
+      setSieveTab(this.tab, this.where);
+      takeKeyboard(this, cx);
+    }
+    // "focus": from pane.go, or from the launcher reusing this tab (sent to
+    // every Sieve copy, so only the shown one takes the keyboard).
+    cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
-        if (command === "focus" && !this.inMessage) this.handle.focus();
+        if (command === "focus" && !this.inMessage && this.tab && focused()?.tab === this.tab) takeKeyboard(this, cx);
       }
     });
     if (!this.where.cwd && !this.where.root) return;

@@ -9,6 +9,7 @@ export function launchSieve({ where, existing, overlay, run, close, notify }) {
     }
     if (existing) {
       run("tab.select", { id: existing });
+      run("gitview-sieve.focus");
       return;
     }
     run("tab.new", { name: "Git Sieve", space: where.space, mod: "gitview-sieve",
