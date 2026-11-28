@@ -15,7 +15,8 @@ scrolling. Git's real index is the set that will be committed.
    over it. To remove it, use `./herdr-app/install.sh --uninstall`.
 3. Focus the terminal in the worktree. Open the command palette
    (`⌘⇧P` on macOS) and choose **Open Git Sieve**. The new tab is pinned
-   to that worktree and machine. A remote Herdr space uses the real index
+   to that worktree and machine. Opening it again for a worktree that
+   already has a Sieve tab in the space selects that tab. A remote Herdr space uses the real index
    on the VPS through the existing core connection; no extra service or
    engine install on the VPS. From a local terminal with the app open, the
    equivalent palette action is `herdr-app do mod.open --name gitview-sieve-open`.

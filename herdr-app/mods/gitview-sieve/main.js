@@ -1,9 +1,10 @@
 import { div, View } from "gpui-kit";
 import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
-import { checking, props, focused, theme, nextCommand } from "herdr";
+import { checking, props, focused, panes, theme, nextCommand } from "herdr";
 import { gv, message, onArgs } from "./engine.js";
 import { FileList } from "./filelist.js";
 import { Scroller } from "./scroller.js";
+import { setSieveTab } from "./registry.js";
 import { SIDES, colorTint, filesIn, patchRows, previewArgs, restoreRow } from "./selection.js";
 
 const ROW = 23;
@@ -41,6 +42,10 @@ export default class Sieve extends View {
   }
 
   start(cx) {
+    // A new tab takes focus, so the focused tab is this copy's if it holds a Sieve pane.
+    const tab = focused()?.tab;
+    this.tab = panes().some((p) => p.tab === tab && p.mod === "gitview-sieve") ? tab : null;
+    if (this.tab) setSieveTab(this.tab, this.where);
     cx.spawn(async () => {
       for (;;) {
         const command = await nextCommand();
@@ -54,6 +59,10 @@ export default class Sieve extends View {
     });
   }
 
+  async close() {
+    if (this.tab) setSieveTab(this.tab, null);
+  }
+
   refresh(cx, quiet = false) {
     if (this.loading || this.busy) return;
     this.loading = true;
@@ -64,7 +73,10 @@ export default class Sieve extends View {
         this.statusError = null;
         // Resolve nested terminal cwd once; all subsequent writes use the
         // exact same root, never a new focused pane.
-        this.where = { ...this.where, root: stat.root };
+        if (stat.root !== this.where.root) {
+          this.where = { ...this.where, root: stat.root };
+          if (this.tab) setSieveTab(this.tab, this.where);
+        }
         for (const side of SIDES) {
           const list = this.lists[side];
           const selected = list.row()?.key;
@@ -220,7 +232,6 @@ export default class Sieve extends View {
   }
 
   render(cx) {
-    this.tab ??= focused()?.tab;
     const t = theme();
     const row = this.lists[this.side].row();
     const view = this.preview;

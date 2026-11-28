@@ -1,9 +1,10 @@
-import "./stub.mjs";
+import { reset } from "./stub.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { FileList } from "../mods/gitview/filelist.js";
 import { launchSieve } from "../mods/gitview-sieve-open/launch.js";
 import { patchRows, previewArgs, restoreRow } from "../mods/gitview-sieve/selection.js";
+const { findSieveTab, setSieveTab } = await import("../mods/gitview-sieve/registry.js");
 
 const file = (path, kind = "modified") => ({ path, kind });
 const list = (files, side = "changes") => {
@@ -69,6 +70,34 @@ test("launcher opens again after closing, and carries the new terminal's target"
     ["notify", "Focus a terminal in a Git worktree first."],
     ["close", args.overlay],
   ]);
+});
+
+test("launcher selects the Sieve tab already showing this worktree", () => {
+  const events = [];
+  launchSieve({ where: { space: "space1", cwd: "/local/demo/src", on: null }, existing: "tab7", overlay: "mod-gitview-sieve-open",
+    run: (name, props) => events.push([name, props]), close: (id) => events.push(["close", id]), notify: () => {} });
+  assert.deepEqual(events, [["tab.select", { id: "tab7" }], ["close", "mod-gitview-sieve-open"]]);
+});
+
+test("a Sieve tab is found by its worktree, machine and space, the deepest root first", () => {
+  const sieve = (tab) => ({ pane: "p-" + tab, tab, mod: "gitview-sieve" });
+  reset({
+    spaces: [{ id: "s1", tabs: [{ id: "term" }, { id: "outer" }, { id: "inner" }, { id: "vps" }, { id: "gone" }] }, { id: "s2", tabs: [{ id: "other" }] }],
+    panes: [{ pane: "pt", tab: "term", terminal: "t1" }, sieve("outer"), sieve("inner"), sieve("vps"), sieve("other")],
+  });
+  setSieveTab("outer", { cwd: "/repo/docs", root: "/repo" });
+  setSieveTab("inner", { cwd: "/repo/vendor/lib", root: "/repo/vendor/lib" });
+  setSieveTab("vps", { cwd: "/repo", root: "/repo", on: "vps" });
+  setSieveTab("other", { cwd: "/elsewhere", root: "/elsewhere" });
+  assert.equal(findSieveTab({ space: "s1", tab: "term", cwd: "/repo/src" }), "outer");
+  assert.equal(findSieveTab({ space: "s1", tab: "term", cwd: "/repo/vendor/lib/x" }), "inner");
+  assert.equal(findSieveTab({ space: "s1", tab: "term", cwd: "/repo", on: "vps" }), "vps");
+  assert.equal(findSieveTab({ space: "s1", tab: "term", cwd: "/repository" }), null);
+  assert.equal(findSieveTab({ space: "s1", tab: "term", cwd: "/elsewhere" }), null);
+  // Pressed inside a Sieve tab (a mod pane has no terminal folder): that tab.
+  assert.equal(findSieveTab({ space: "s1", tab: "inner", cwd: "/Users/me" }), "inner");
+  setSieveTab("outer", null);
+  assert.equal(findSieveTab({ space: "s1", tab: "term", cwd: "/repo/src" }), null);
 });
 
 test("diff line numbers follow the two sides independently and reset per file", () => {
