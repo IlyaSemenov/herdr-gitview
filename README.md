@@ -1,5 +1,8 @@
 # herdr-gitview
 
+> **Git Sieve** is an experimental desktop review tab in this branch.
+> See [setup, controls and limitations](herdr-app/SIEVE.md).
+
 [![CI](https://github.com/ChmaraX/herdr-gitview/actions/workflows/ci.yml/badge.svg)](https://github.com/ChmaraX/herdr-gitview/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ChmaraX/herdr-gitview)](https://github.com/ChmaraX/herdr-gitview/releases/latest)
 [![License](https://img.shields.io/github/license/ChmaraX/herdr-gitview)](LICENSE)

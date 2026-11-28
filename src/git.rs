@@ -239,6 +239,21 @@ impl Repo {
         Ok(all)
     }
 
+    /// Sieve never interprets an empty index as permission to stage files.
+    pub(crate) fn commit_staged(&self, message: &str) -> Result<()> {
+        anyhow::ensure!(!message.trim().is_empty(), "commit message is empty");
+        anyhow::ensure!(
+            self.git(&["ls-files", "--unmerged", "-z"])?.is_empty(),
+            "resolve merge conflicts first"
+        );
+        anyhow::ensure!(
+            self.staged_count()? > 0,
+            "nothing staged; nothing was committed"
+        );
+        self.git(&["commit", "-m", message])?;
+        Ok(())
+    }
+
     /// `(adds, dels)` for untracked files: every line is an add; none for
     /// binaries and files over 1 MiB (see [`untracked_stats`]).
     fn untracked_stats_many(&self, paths: &[&Path]) -> Vec<(Option<u32>, Option<u32>)> {

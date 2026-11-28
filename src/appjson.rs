@@ -266,6 +266,25 @@ fn dispatch(op: &str, a: &Args) -> Result<Value> {
         "" => bail!("json: which op?"),
         "status" => status(a),
         "diff" => diff(a),
+        "sieve-diff" => crate::sieve::preview(
+            &a.repo()?,
+            a.flag("cached"),
+            a.value("path").context("--path")?,
+            a.value("kind").context("--kind")?,
+            &a.positional,
+        ),
+        "sieve-hunk" => crate::sieve::apply(
+            &a.repo()?,
+            a.flag("cached"),
+            a.value("path").context("--path")?,
+            a.value("hash").context("--hash")?,
+            a.value("hunk").context("--hunk")?.parse()?,
+        ),
+        "sieve-commit" => {
+            let repo = a.repo()?;
+            repo.commit_staged(a.positional.first().context("commit: no message")?)?;
+            Ok(json!({"ok": true, "summary": repo.last_commit_summary()}))
+        }
         "stage" => change_index(a, IndexOp::Stage),
         "unstage" => change_index(a, IndexOp::Unstage),
         "discard" => discard(a),

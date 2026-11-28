@@ -22,6 +22,7 @@ pub mod orchestrate;
 pub mod popup;
 pub mod preview;
 pub mod remote;
+mod sieve;
 pub mod term;
 pub mod textarea;
 pub mod trace;

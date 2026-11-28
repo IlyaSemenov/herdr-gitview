@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "gitview: open Sieve",
+  "overlay": {"kind":"window","width":2,"height":2,"frame":"none"},
+  "palette": [{"title":"Open Git Sieve", "command":"mod.open", "args":{"name":"gitview-sieve-open"}, "words":"review git stage folder"}]
+}
